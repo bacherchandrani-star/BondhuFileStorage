@@ -1,55 +1,47 @@
 
 package com.bondhubazar.bondhufilestorage;
 
-// Android Context ব্যবহার করার জন্য
-import android.content.Context;
+// ==============================
+// Android Imports
+// ==============================
 
-// Gallery বা অন্য Content Provider থেকে ছবি পড়ার জন্য
+import android.content.Context;
 import android.net.Uri;
 
-// File তৈরি, পড়া, লেখা ও Delete করার জন্য
+// ==============================
+// Java File Imports
+// ==============================
+
 import java.io.File;
-
-// ছবি বা ফাইল পড়ার জন্য InputStream
 import java.io.InputStream;
-
-// ফাইল লেখার জন্য OutputStream
 import java.io.OutputStream;
+import java.io.FileOutputStream;
+import java.io.FileInputStream;
 
-// ফাইল Copy করার সময় Error ধরার জন্য
-import java.io.IOException;
+// ==============================
+// App Inventor Imports
+// ==============================
 
-// App Inventor Extension-এর মূল ক্লাস
-import com.google.appinventor.components.runtime.AndroidNonvisibleComponent;
-
-// App Inventor-এর Form ব্যবহার করার জন্য
-import com.google.appinventor.components.runtime.Form;
-
-// Extension তৈরি করার Annotation
 import com.google.appinventor.components.annotations.Extension;
-
-// Kodular/App Inventor Block তৈরি করার Annotation
 import com.google.appinventor.components.annotations.SimpleFunction;
-
-// Block-এর Event তৈরি করার Annotation
 import com.google.appinventor.components.annotations.SimpleEvent;
 
-// Block-এ Method-এর Return Value দেখানোর জন্য
-import com.google.appinventor.components.annotations.ReturnType;
-
-// Event পাঠানোর জন্য
+import com.google.appinventor.components.runtime.AndroidNonvisibleComponent;
+import com.google.appinventor.components.runtime.Form;
 import com.google.appinventor.components.runtime.EventDispatcher;
 
 
-// Extension-এর পরিচয়
+// ==============================
+// Extension পরিচয়
+// ==============================
+
 @Extension(
     description = "ফোনের Internal Storage-এ ছবি ও ফাইল সংরক্ষণ এবং পরিচালনা করে"
 )
 
-public class BondhuFileStorage
-        extends AndroidNonvisibleComponent {
+public class BondhuFileStorage extends AndroidNonvisibleComponent {
 
-    // Android-এর Context সংরক্ষণ
+    // Android Context
     private Context context;
 
 
@@ -59,10 +51,8 @@ public class BondhuFileStorage
 
     public BondhuFileStorage(Form form) {
 
-        // App Inventor-এর Form-কে Parent হিসেবে সেট করা
         super(form);
 
-        // Android Context সংরক্ষণ
         context = form;
     }
 
@@ -72,29 +62,41 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleFunction(
-        description = "App-এর Internal Storage-এ নির্দিষ্ট Folder তৈরি করে"
+        description = "App-এর Internal Storage-এ Folder তৈরি করে"
     )
     public String CreateFolder(String folderName) {
 
-        // নিরাপদ Folder Name তৈরি
-        String safeName = sanitizeName(folderName);
+        try {
 
-        // App-এর Private Internal Storage-এ Folder তৈরি
-        File folder = context.getDir(
+            String safeName = sanitizeName(folderName);
+
+            File folder = context.getDir(
                 safeName,
                 Context.MODE_PRIVATE
-        );
+            );
 
-        // Folder তৈরি না হলে Error Event পাঠানো
-        if (!folder.exists() && !folder.mkdirs()) {
+            if (!folder.exists() && !folder.mkdirs()) {
 
-            FileError("Folder তৈরি করা যায়নি");
+                FileError("Folder তৈরি করা যায়নি");
+
+                return "";
+            }
+
+            if (!folder.isDirectory()) {
+
+                FileError("নির্দিষ্ট Path একটি Folder নয়");
+
+                return "";
+            }
+
+            return folder.getAbsolutePath();
+
+        } catch (Exception e) {
+
+            FileError(e.toString());
 
             return "";
         }
-
-        // Folder-এর Path ফেরত
-        return folder.getAbsolutePath();
     }
 
 
@@ -103,59 +105,58 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleFunction(
-        description = "Gallery-এর URI থেকে ছবি Internal Storage-এ Save করে"
+        description = "Gallery URI থেকে ছবি Internal Storage-এ Save করে"
     )
     public String SaveImageFromUri(
-            String imageUri,
-            String fileName,
-            String folderName
+        String imageUri,
+        String fileName,
+        String folderName
     ) {
 
-        // ছবির URI-কে Android Uri-তে রূপান্তর
-        Uri uri = Uri.parse(imageUri);
+        if (imageUri == null || imageUri.trim().isEmpty()) {
 
-        // Folder Name নিরাপদ করা
-        String safeFolder = sanitizeName(folderName);
-
-        // File Name নিরাপদ করা
-        String safeFile = sanitizeName(fileName);
-
-        // File Name-এর শেষে Extension না থাকলে JPG যোগ
-        if (!safeFile.contains(".")) {
-            safeFile = safeFile + ".jpg";
-        }
-
-        // Internal Storage-এর Folder তৈরি
-        File folder = context.getDir(
-                safeFolder,
-                Context.MODE_PRIVATE
-        );
-
-        // Folder না থাকলে তৈরি করার চেষ্টা
-        if (!folder.exists() && !folder.mkdirs()) {
-
-            FileError("ছবি রাখার Folder তৈরি করা যায়নি");
+            FileError("ছবির URI খালি");
 
             return "";
         }
 
-        // ছবির Destination File তৈরি
-        File destination = new File(
-                folder,
-                safeFile
-        );
-
-        // ছবি পড়া ও লেখা করার Stream
         InputStream input = null;
         OutputStream output = null;
 
+        File destination = null;
+
         try {
 
-            // Gallery URI থেকে ছবি পড়া
-            input = context.getContentResolver()
-                    .openInputStream(uri);
+            // URI তৈরি
+            Uri uri = Uri.parse(imageUri);
 
-            // URI থেকে Input Stream না পেলে Error
+            // Folder তৈরি
+            File folder = context.getDir(
+                sanitizeName(folderName),
+                Context.MODE_PRIVATE
+            );
+
+            if (!folder.exists() && !folder.mkdirs()) {
+
+                FileError("ছবি রাখার Folder তৈরি করা যায়নি");
+
+                return "";
+            }
+
+            // File Name নিরাপদ করা
+            String safeFile = sanitizeName(fileName);
+
+            // Extension না থাকলে JPG
+            if (!safeFile.contains(".")) {
+                safeFile += ".jpg";
+            }
+
+            destination = new File(folder, safeFile);
+
+            // Gallery থেকে ছবি পড়া
+            input = context.getContentResolver()
+                .openInputStream(uri);
+
             if (input == null) {
 
                 FileError("ছবি পড়া যায়নি");
@@ -163,57 +164,42 @@ public class BondhuFileStorage
                 return "";
             }
 
-            // Destination File-এ লেখা শুরু
-            output = new java.io.FileOutputStream(destination);
+            // File-এ লেখা
+            output = new FileOutputStream(destination);
 
-            // Copy করার জন্য Buffer তৈরি
-            byte[] buffer = new byte[8192];
+            copyStream(input, output);
 
-            // কত Byte পড়া হয়েছে
-            int length;
-
-            // যতক্ষণ ছবি পড়া যায় ততক্ষণ Copy
-            while ((length = input.read(buffer)) != -1) {
-
-                // Destination File-এ ছবি লেখা
-                output.write(buffer, 0, length);
-            }
-
-            // লেখা সম্পূর্ণ করা
             output.flush();
 
-            // ছবি Save Event পাঠানো
+            // Stream বন্ধ
+            output.close();
+            output = null;
+
+            input.close();
+            input = null;
+
+            // Save Event
             FileSaved(
-                    destination.getAbsolutePath(),
-                    destination.length()
+                destination.getAbsolutePath(),
+                destination.length()
             );
 
-            // Save হওয়া ছবির Path ফেরত
             return destination.getAbsolutePath();
 
         } catch (Exception e) {
 
-            // কোনো সমস্যা হলে Error Event পাঠানো
+            if (destination != null && destination.exists()) {
+                destination.delete();
+            }
+
             FileError(e.toString());
 
-            // Path পাওয়া যায়নি
             return "";
 
         } finally {
 
-            // Input Stream বন্ধ
-            try {
-                if (input != null) input.close();
-            } catch (Exception e) {
-                // Stream বন্ধ করার Error উপেক্ষা
-            }
-
-            // Output Stream বন্ধ
-            try {
-                if (output != null) output.close();
-            } catch (Exception e) {
-                // Stream বন্ধ করার Error উপেক্ষা
-            }
+            closeStream(input);
+            closeStream(output);
         }
     }
 
@@ -223,63 +209,57 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleFunction(
-        description = "Internal Storage-এ Text File Save করে"
+        description = "Internal Storage-এ বাংলা Text File Save করে"
     )
     public String SaveTextFile(
-            String folderName,
-            String fileName,
-            String text
+        String folderName,
+        String fileName,
+        String text
     ) {
 
-        // Folder Name নিরাপদ করা
-        String safeFolder = sanitizeName(folderName);
-
-        // File Name নিরাপদ করা
-        String safeFile = sanitizeName(fileName);
-
-        // Folder তৈরি
-        File folder = context.getDir(
-                safeFolder,
-                Context.MODE_PRIVATE
-        );
-
-        // Folder না থাকলে তৈরি
-        if (!folder.exists()) {
-            folder.mkdirs();
-        }
-
-        // File তৈরি
-        File file = new File(
-                folder,
-                safeFile
-        );
+        File file = null;
 
         try {
 
-            // Text File-এ লেখা
-            java.io.FileOutputStream output =
-                    new java.io.FileOutputStream(file);
-
-            // UTF-8 ব্যবহার করে বাংলা Text লেখা
-            output.write(
-                    text.getBytes("UTF-8")
+            // Folder তৈরি
+            File folder = context.getDir(
+                sanitizeName(folderName),
+                Context.MODE_PRIVATE
             );
 
-            // File বন্ধ
-            output.close();
+            if (!folder.exists() && !folder.mkdirs()) {
 
-            // File Save Event
+                FileError("Text File Folder তৈরি করা যায়নি");
+
+                return "";
+            }
+
+            // File তৈরি
+            file = new File(
+                folder,
+                sanitizeName(fileName)
+            );
+
+            // UTF-8 Text লেখা
+            try (FileOutputStream output =
+                    new FileOutputStream(file)) {
+
+                String content = text == null ? "" : text;
+
+                output.write(content.getBytes("UTF-8"));
+
+                output.flush();
+            }
+
             FileSaved(
-                    file.getAbsolutePath(),
-                    file.length()
+                file.getAbsolutePath(),
+                file.length()
             );
 
-            // File-এর Path ফেরত
             return file.getAbsolutePath();
 
         } catch (Exception e) {
 
-            // Error Event পাঠানো
             FileError(e.toString());
 
             return "";
@@ -292,67 +272,41 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleFunction(
-        description = "Internal Storage থেকে Text File পড়ে"
+        description = "Internal Storage থেকে বাংলা Text File পড়ে"
     )
     public String ReadTextFile(
-            String folderName,
-            String fileName
+        String folderName,
+        String fileName
     ) {
 
-        // Folder Name নিরাপদ করা
-        String safeFolder = sanitizeName(folderName);
+        File file = getFile(folderName, fileName);
 
-        // File Name নিরাপদ করা
-        String safeFile = sanitizeName(fileName);
-
-        // Folder খোঁজা
-        File folder = context.getDir(
-                safeFolder,
-                Context.MODE_PRIVATE
-        );
-
-        // File-এর অবস্থান
-        File file = new File(
-                folder,
-                safeFile
-        );
-
-        // File না থাকলে খালি Text ফেরত
-        if (!file.exists()) {
+        if (!file.exists() || !file.isFile()) {
             return "";
         }
 
         try {
 
-            // File পড়ার Scanner
-            java.util.Scanner scanner =
-                    new java.util.Scanner(
-                            file,
-                            "UTF-8"
-                    );
-
-            // String তৈরি
             StringBuilder text = new StringBuilder();
 
-            // File-এর প্রতিটি লাইন পড়া
-            while (scanner.hasNextLine()) {
+            try (InputStream input = new FileInputStream(file)) {
 
-                // লাইন পড়া
-                text.append(scanner.nextLine());
+                byte[] buffer = new byte[8192];
 
-                // নতুন লাইন যোগ
-                text.append("\n");
+                int length;
+
+                while ((length = input.read(buffer)) != -1) {
+
+                    text.append(
+                        new String(buffer, 0, length, "UTF-8")
+                    );
+                }
             }
 
-            // Scanner বন্ধ
-            scanner.close();
-
-            // সম্পূর্ণ Text ফেরত
             return text.toString();
 
         } catch (Exception e) {
 
-            // Error Event
             FileError(e.toString());
 
             return "";
@@ -365,33 +319,17 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleFunction(
-        description = "Internal Storage-এর নির্দিষ্ট File-এর Path ফেরত দেয়"
+        description = "File-এর Internal Storage Path ফেরত দেয়"
     )
     public String GetFilePath(
-            String folderName,
-            String fileName
+        String folderName,
+        String fileName
     ) {
 
-        // Folder Name নিরাপদ করা
-        String safeFolder = sanitizeName(folderName);
-
-        // File Name নিরাপদ করা
-        String safeFile = sanitizeName(fileName);
-
-        // Folder-এর Path
-        File folder = context.getDir(
-                safeFolder,
-                Context.MODE_PRIVATE
-        );
-
-        // File-এর Path
-        File file = new File(
-                folder,
-                safeFile
-        );
-
-        // Path ফেরত
-        return file.getAbsolutePath();
+        return getFile(
+            folderName,
+            fileName
+        ).getAbsolutePath();
     }
 
 
@@ -403,30 +341,13 @@ public class BondhuFileStorage
         description = "Internal Storage-এ File আছে কিনা পরীক্ষা করে"
     )
     public boolean FileExists(
-            String folderName,
-            String fileName
+        String folderName,
+        String fileName
     ) {
 
-        // Folder Name নিরাপদ করা
-        String safeFolder = sanitizeName(folderName);
+        File file = getFile(folderName, fileName);
 
-        // File Name নিরাপদ করা
-        String safeFile = sanitizeName(fileName);
-
-        // Folder খোঁজা
-        File folder = context.getDir(
-                safeFolder,
-                Context.MODE_PRIVATE
-        );
-
-        // File খোঁজা
-        File file = new File(
-                folder,
-                safeFile
-        );
-
-        // File থাকলে True ফেরত
-        return file.exists();
+        return file.exists() && file.isFile();
     }
 
 
@@ -435,47 +356,38 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleFunction(
-        description = "Internal Storage থেকে নির্দিষ্ট File Delete করে"
+        description = "Internal Storage থেকে File Delete করে"
     )
     public boolean DeleteFile(
-            String folderName,
-            String fileName
+        String folderName,
+        String fileName
     ) {
 
-        // Folder Name নিরাপদ করা
-        String safeFolder = sanitizeName(folderName);
+        File file = getFile(folderName, fileName);
 
-        // File Name নিরাপদ করা
-        String safeFile = sanitizeName(fileName);
+        if (!file.exists() || !file.isFile()) {
+            return false;
+        }
 
-        // Folder খোঁজা
-        File folder = context.getDir(
-                safeFolder,
-                Context.MODE_PRIVATE
-        );
+        try {
 
-        // File তৈরি বা খোঁজা
-        File file = new File(
-                folder,
-                safeFile
-        );
-
-        // File থাকলে Delete করার চেষ্টা
-        if (file.exists()) {
-
-            // Delete সফল হলে Event পাঠানো
             if (file.delete()) {
 
-                FileDeleted(
-                        file.getAbsolutePath()
-                );
+                FileDeleted(file.getAbsolutePath());
 
                 return true;
             }
-        }
 
-        // Delete ব্যর্থ
-        return false;
+            FileError("File Delete করা যায়নি");
+
+            return false;
+
+        } catch (Exception e) {
+
+            FileError(e.toString());
+
+            return false;
+        }
     }
 
 
@@ -487,34 +399,16 @@ public class BondhuFileStorage
         description = "File-এর Size Byte হিসেবে ফেরত দেয়"
     )
     public long GetFileSize(
-            String folderName,
-            String fileName
+        String folderName,
+        String fileName
     ) {
 
-        // Folder Name নিরাপদ করা
-        String safeFolder = sanitizeName(folderName);
+        File file = getFile(folderName, fileName);
 
-        // File Name নিরাপদ করা
-        String safeFile = sanitizeName(fileName);
-
-        // Folder খোঁজা
-        File folder = context.getDir(
-                safeFolder,
-                Context.MODE_PRIVATE
-        );
-
-        // File তৈরি বা খোঁজা
-        File file = new File(
-                folder,
-                safeFile
-        );
-
-        // File থাকলে Size ফেরত
-        if (file.exists()) {
+        if (file.exists() && file.isFile()) {
             return file.length();
         }
 
-        // File না থাকলে 0
         return 0;
     }
 
@@ -524,151 +418,178 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleFunction(
-        description = "Internal Storage-এর একটি File অন্য নামে Copy করে"
+        description = "একটি Internal File অন্য Folder বা নামে Copy করে"
     )
     public String CopyFile(
-            String sourceFolder,
-            String sourceFile,
-            String destinationFolder,
-            String destinationFile
+        String sourceFolder,
+        String sourceFile,
+        String destinationFolder,
+        String destinationFile
     ) {
 
-        // Source Folder নিরাপদ করা
-        String safeSourceFolder =
-                sanitizeName(sourceFolder);
-
-        // Source File নিরাপদ করা
-        String safeSourceFile =
-                sanitizeName(sourceFile);
-
-        // Destination Folder নিরাপদ করা
-        String safeDestinationFolder =
-                sanitizeName(destinationFolder);
-
-        // Destination File নিরাপদ করা
-        String safeDestinationFile =
-                sanitizeName(destinationFile);
-
-        // Source Folder খোঁজা
-        File sourceDir = context.getDir(
-                safeSourceFolder,
-                Context.MODE_PRIVATE
+        File source = getFile(
+            sourceFolder,
+            sourceFile
         );
 
-        // Source File তৈরি
-        File source = new File(
-                sourceDir,
-                safeSourceFile
-        );
-
-        // Source File না থাকলে Error
-        if (!source.exists()) {
+        if (!source.exists() || !source.isFile()) {
 
             FileError("Copy করার Source File পাওয়া যায়নি");
 
             return "";
         }
 
-        // Destination Folder তৈরি
-        File destinationDir = context.getDir(
-                safeDestinationFolder,
-                Context.MODE_PRIVATE
-        );
-
-        // Folder না থাকলে তৈরি
-        if (!destinationDir.exists()) {
-            destinationDir.mkdirs();
-        }
-
-        // Destination File তৈরি
-        File destination = new File(
-                destinationDir,
-                safeDestinationFile
-        );
-
-        // Stream তৈরি
-        InputStream input = null;
-        OutputStream output = null;
+        File destination = null;
 
         try {
 
-            // Source File পড়া
-            input = new java.io.FileInputStream(source);
-
-            // Destination File-এ লেখা
-            output = new java.io.FileOutputStream(destination);
-
-            // Buffer তৈরি
-            byte[] buffer = new byte[8192];
-
-            // পড়া Byte
-            int length;
-
-            // Copy শুরু
-            while ((length = input.read(buffer)) != -1) {
-
-                // Destination-এ লেখা
-                output.write(buffer, 0, length);
-            }
-
-            // লেখা সম্পূর্ণ
-            output.flush();
-
-            // Copy Event পাঠানো
-            FileSaved(
-                    destination.getAbsolutePath(),
-                    destination.length()
+            // Destination Folder
+            File destinationDir = context.getDir(
+                sanitizeName(destinationFolder),
+                Context.MODE_PRIVATE
             );
 
-            // Destination Path ফেরত
+            if (!destinationDir.exists() &&
+                !destinationDir.mkdirs()) {
+
+                FileError("Destination Folder তৈরি করা যায়নি");
+
+                return "";
+            }
+
+            // Destination File
+            destination = new File(
+                destinationDir,
+                sanitizeName(destinationFile)
+            );
+
+            // একই File-এ Copy আটকানো
+            if (source.getCanonicalPath().equals(
+                    destination.getCanonicalPath())) {
+
+                FileError("Source এবং Destination একই File");
+
+                return "";
+            }
+
+            // Copy
+            try (
+                InputStream input = new FileInputStream(source);
+                OutputStream output = new FileOutputStream(destination)
+            ) {
+
+                copyStream(input, output);
+
+                output.flush();
+            }
+
+            FileSaved(
+                destination.getAbsolutePath(),
+                destination.length()
+            );
+
             return destination.getAbsolutePath();
 
         } catch (Exception e) {
 
-            // Error Event
+            if (destination != null && destination.exists()) {
+                destination.delete();
+            }
+
             FileError(e.toString());
 
             return "";
-
-        } finally {
-
-            // Input Stream বন্ধ
-            try {
-                if (input != null) input.close();
-            } catch (Exception e) {
-                // Error উপেক্ষা
-            }
-
-            // Output Stream বন্ধ
-            try {
-                if (output != null) output.close();
-            } catch (Exception e) {
-                // Error উপেক্ষা
-            }
         }
     }
 
 
     // ==============================
-    // নিরাপদ Folder ও File Name
+    // Internal Helper: File খোঁজা
     // ==============================
 
-    // File Name-এর মধ্যে Path Traversal আটকানোর জন্য
+    private File getFile(
+        String folderName,
+        String fileName
+    ) {
+
+        File folder = context.getDir(
+            sanitizeName(folderName),
+            Context.MODE_PRIVATE
+        );
+
+        return new File(
+            folder,
+            sanitizeName(fileName)
+        );
+    }
+
+
+    // ==============================
+    // Internal Helper: Stream Copy
+    // ==============================
+
+    private void copyStream(
+        InputStream input,
+        OutputStream output
+    ) throws java.io.IOException {
+
+        byte[] buffer = new byte[8192];
+
+        int length;
+
+        while ((length = input.read(buffer)) != -1) {
+
+            output.write(
+                buffer,
+                0,
+                length
+            );
+        }
+    }
+
+
+    // ==============================
+    // Internal Helper: Stream Close
+    // ==============================
+
+    private void closeStream(
+        java.io.Closeable stream
+    ) {
+
+        try {
+
+            if (stream != null) {
+                stream.close();
+            }
+
+        } catch (Exception e) {
+            // Stream বন্ধ করার Error উপেক্ষা
+        }
+    }
+
+
+    // ==============================
+    // Internal Helper: নিরাপদ Name
+    // ==============================
+
     private String sanitizeName(String name) {
 
-        // Null বা খালি Name হলে Default Name
         if (name == null || name.trim().isEmpty()) {
             return "default";
         }
 
-        // Path Separator ও বিপজ্জনক অংশ বাদ
-        String safeName = name
-                .replace("/", "_")
-                .replace("\\", "_")
-                .replace("..", "_")
-                .trim();
+        String safeName = name.trim()
+            .replace("/", "_")
+            .replace("\\", "_")
+            .replace("..", "_");
 
-        // নিরাপদ Name ফেরত
+        // File বা Folder Name-এর বিশেষ সমস্যা আটকানো
+        if (safeName.equals(".") ||
+            safeName.isEmpty()) {
+
+            return "default";
+        }
+
         return safeName;
     }
 
@@ -678,19 +599,18 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleEvent(
-        description = "File Save হলে এই Event চালু হয়"
+        description = "File Save বা Copy সফল হলে Event চালু হয়"
     )
     public void FileSaved(
-            String path,
-            long size
+        String path,
+        long size
     ) {
 
-        // Kodular-এ FileSaved Event পাঠানো
         EventDispatcher.dispatchEvent(
-                this,
-                "FileSaved",
-                path,
-                size
+            this,
+            "FileSaved",
+            path,
+            size
         );
     }
 
@@ -700,15 +620,14 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleEvent(
-        description = "File Delete হলে এই Event চালু হয়"
+        description = "File Delete সফল হলে Event চালু হয়"
     )
     public void FileDeleted(String path) {
 
-        // Kodular-এ FileDeleted Event পাঠানো
         EventDispatcher.dispatchEvent(
-                this,
-                "FileDeleted",
-                path
+            this,
+            "FileDeleted",
+            path
         );
     }
 
@@ -718,15 +637,14 @@ public class BondhuFileStorage
     // ==============================
 
     @SimpleEvent(
-        description = "File-এর কাজ করতে সমস্যা হলে এই Event চালু হয়"
+        description = "File পরিচালনায় সমস্যা হলে Event চালু হয়"
     )
     public void FileError(String message) {
 
-        // Kodular-এ FileError Event পাঠানো
         EventDispatcher.dispatchEvent(
-                this,
-                "FileError",
-                message
+            this,
+            "FileError",
+            message
         );
     }
 
